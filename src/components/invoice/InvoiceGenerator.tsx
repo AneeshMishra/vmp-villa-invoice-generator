@@ -211,19 +211,17 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
     setUploadedUrl('');
 
     try {
-      // Generate PDF blob using the programmatic method
-      const pdfResult = InvoicePDFGenerator.generateProgrammatically(invoiceData, {
-        filename: `Invoice-${invoiceData.invoiceNo}.pdf`,
+      if (!invoiceRef.current) {
+        throw new Error('Invoice preview is not available');
+      }
+
+      // Same rendering as the download, so the saved copy matches it
+      const pdf = await InvoicePDFGenerator.generateFromHTML(invoiceRef.current, {
         download: false,
       });
 
-      // Since download is false, it should return a Blob
-      if (!(pdfResult instanceof Blob)) {
-        throw new Error('Failed to generate PDF blob');
-      }
-
       // Upload to Vercel Blob Storage
-      const result = await uploadInvoice(pdfResult, `Invoice-${invoiceData.invoiceNo}.pdf`);
+      const result = await uploadInvoice(pdf.output('blob'), `Invoice-${invoiceData.invoiceNo}.pdf`);
 
       if (result.success && result.url) {
         setUploadSuccess(true);
@@ -732,7 +730,7 @@ const InvoicePreview = React.forwardRef<HTMLDivElement, InvoicePreviewProps>(
                   <th className="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs sm:text-sm font-semibold border-r border-gray-300">Price/Unit</th>
                   <th className="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs sm:text-sm font-semibold border-r border-gray-300">GST</th>
                   <th className="px-2 sm:px-4 py-2 sm:py-3 text-right text-xs sm:text-sm font-semibold border-r border-gray-300">Amount</th>
-                  <th className="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs sm:text-sm font-semibold">Action</th>
+                  <th data-html2canvas-ignore className="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs sm:text-sm font-semibold">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -758,7 +756,7 @@ const InvoicePreview = React.forwardRef<HTMLDivElement, InvoicePreviewProps>(
                       <td className="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-right border-r border-gray-200">
                         {item.amount.toFixed(2)}
                       </td>
-                      <td className="px-2 sm:px-4 py-2 sm:py-3 text-center">
+                      <td data-html2canvas-ignore className="px-2 sm:px-4 py-2 sm:py-3 text-center">
                         <button
                           onClick={() => removeItem(item.id)}
                           className="text-red-600 hover:text-red-800 font-medium text-xs sm:text-sm"
