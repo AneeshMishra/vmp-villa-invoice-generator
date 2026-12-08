@@ -1,5 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  // Outrank same-named classes that browser extensions inject into the page,
+  // which otherwise hide the logo and stack the invoice layout
+  important: '#root',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
