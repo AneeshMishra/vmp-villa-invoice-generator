@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { InvoiceData, VMP_VILLA_DETAILS } from '../../types/invoice.types';
+import { InvoiceData, VMP_VILLA_DETAILS, VMP_BANK_DETAILS } from '../../types/invoice.types';
 import { format } from 'date-fns';
 import { numberToWords } from '../../utils/numberToWords';
 
@@ -479,6 +479,13 @@ export class InvoicePDFGenerator {
       fontSize: 10,
       fontStyle: 'bold',
     });
+
+    // Bank details (bottom left)
+    const bankY = pageHeight - margin - 22;
+    addText('BANK DETAILS', margin + 5, bankY, { fontSize: 10, fontStyle: 'bold' });
+    addText('Account name: ' + VMP_BANK_DETAILS.accountName, margin + 5, bankY + 6, { fontSize: 9 });
+    addText('Business SBI Account No: ' + VMP_BANK_DETAILS.accountNumber, margin + 5, bankY + 11, { fontSize: 9 });
+    addText('IFSC Code: ' + VMP_BANK_DETAILS.ifscCode, margin + 5, bankY + 16, { fontSize: 9 });
 
     yPosition = pageHeight - margin - 15;
     addText('Company seal and Sign', pageWidth - margin - 5, yPosition, {
