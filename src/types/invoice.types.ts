@@ -109,3 +109,9 @@ export const STATE_CODES: Record<string, string> = {
   'Jammu and Kashmir': '01',
   'Ladakh': '38',
 };
+
+export const VMP_BANK_DETAILS = {
+  accountName: 'VMP VILLA HOME STAY',
+  accountNumber: '43770154421',
+  ifscCode: 'SBIN0017684',
+};

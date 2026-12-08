@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { InvoiceData, InvoiceItem, CustomerDetails, VMP_VILLA_DETAILS, STATE_CODES } from '../../types/invoice.types';
+import { InvoiceData, InvoiceItem, CustomerDetails, VMP_VILLA_DETAILS, VMP_BANK_DETAILS, STATE_CODES } from '../../types/invoice.types';
 import { VMPLogo } from '@components/common/VMPLogo';
 import { numberToWords, calculateGST } from '../../utils/numberToWords';
 import { format } from 'date-fns';
@@ -854,9 +854,15 @@ const InvoicePreview = React.forwardRef<HTMLDivElement, InvoicePreviewProps>(
             </div>
           </div>
 
-          {/* Signature Section */}
-          <div className="p-6 text-right">
-            <p className="font-semibold">Company seal and Sign</p>
+          {/* Bank Details and Signature Section */}
+          <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-6 p-3 sm:p-4 md:p-6">
+            <div className="text-xs sm:text-sm space-y-1">
+              <p className="font-bold">BANK DETAILS</p>
+              <p>Account name: {VMP_BANK_DETAILS.accountName}</p>
+              <p>Business SBI Account No: {VMP_BANK_DETAILS.accountNumber}</p>
+              <p>IFSC Code: {VMP_BANK_DETAILS.ifscCode}</p>
+            </div>
+            <p className="font-semibold text-right">Company seal and Sign</p>
           </div>
         </div>
       </div>
