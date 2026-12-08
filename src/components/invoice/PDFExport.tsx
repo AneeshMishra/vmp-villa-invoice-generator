@@ -4,6 +4,10 @@ import { InvoiceData, VMP_VILLA_DETAILS } from '../../types/invoice.types';
 import { format } from 'date-fns';
 import { numberToWords } from '../../utils/numberToWords';
 
+// A4 width at 96 DPI. The invoice is always captured at this width so that
+// phones and desktops produce the same page layout.
+const A4_WIDTH_PX = 794;
+
 interface PDFExportOptions {
   filename?: string;
   download?: boolean;
@@ -17,36 +21,66 @@ export class InvoicePDFGenerator {
   ): Promise<jsPDF> {
     const { filename = 'invoice.pdf', download = true } = options;
 
-    // Create canvas from HTML
-    const canvas = await html2canvas(element, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: '#ffffff',
-    });
+    // Tailwind makes <img> display:block, which makes html2canvas draw all text
+    // too low. Override it only while capturing.
+    const textFix = document.createElement('style');
+    textFix.textContent = 'img { display: inline-block !important; }';
+    document.head.appendChild(textFix);
 
-    const imgData = canvas.toDataURL('image/png');
+    // Create canvas from HTML
+    let canvas: HTMLCanvasElement;
+    try {
+      canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        // Evaluate responsive breakpoints as if the screen were A4 wide
+        windowWidth: A4_WIDTH_PX,
+        scrollX: 0,
+        scrollY: 0,
+        onclone: (_doc, clone) => {
+          Object.assign(clone.style, {
+            width: `${A4_WIDTH_PX}px`,
+            maxWidth: 'none',
+            overflow: 'visible',
+            boxShadow: 'none',
+            borderRadius: '0',
+          });
+        },
+      });
+    } finally {
+      textFix.remove();
+    }
+
+    // JPEG keeps the file small enough to upload (PNG runs to several MB)
+    const imgData = canvas.toDataURL('image/jpeg', 0.95);
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
       format: 'a4',
     });
 
-    const imgWidth = 210; // A4 width in mm
+    const pageWidth = 210; // A4 width in mm
     const pageHeight = 297; // A4 height in mm
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-    let heightLeft = imgHeight;
-    let position = 0;
+    let imgWidth = pageWidth;
+    let imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    // Slightly too tall: shrink to fit one page instead of cutting the footer off
+    if (imgHeight > pageHeight && imgHeight <= pageHeight * 1.25) {
+      imgWidth *= pageHeight / imgHeight;
+      imgHeight = pageHeight;
+    }
+    const x = (pageWidth - imgWidth) / 2;
 
     // Add first page
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-    heightLeft -= pageHeight;
+    pdf.addImage(imgData, 'JPEG', x, 0, imgWidth, imgHeight);
+    let heightLeft = imgHeight - pageHeight;
 
     // Add additional pages if needed
-    while (heightLeft > 0) {
-      position = heightLeft - imgHeight;
+    while (heightLeft > 0.5) {
       pdf.addPage();
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      pdf.addImage(imgData, 'JPEG', x, heightLeft - imgHeight, imgWidth, imgHeight);
       heightLeft -= pageHeight;
     }
 
@@ -228,7 +262,7 @@ export class InvoicePDFGenerator {
 
     // Right side - Invoice details
     let rightY = detailsStartY;
-    const rightX = pageWidth - margin - 60;
+    const rightX = pageWidth - margin - 5;
 
     addText(
       'Check-in Time: ' + format(invoiceData.checkInTime, 'dd/MM/yyyy hh:mm a'),
@@ -314,7 +348,7 @@ export class InvoicePDFGenerator {
       addText(item.quantity.toString(), xPos, yPosition + 5, { fontSize: 9 });
 
       xPos += colWidths.qty;
-      addText('₹ ' + item.pricePerUnit.toFixed(2), xPos, yPosition + 5, { fontSize: 9 });
+      addText('Rs. ' + item.pricePerUnit.toFixed(2), xPos, yPosition + 5, { fontSize: 9 });
 
       xPos += colWidths.price;
       addText(item.gstRate.toFixed(0) + '%', xPos, yPosition + 5, { fontSize: 9 });

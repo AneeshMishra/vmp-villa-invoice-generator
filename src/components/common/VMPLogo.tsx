@@ -54,23 +54,21 @@ export const VMPLogo: React.FC<VMPLogoProps> = ({ size = 'medium', className = '
           fill="none"
         />
 
-        {/* Bed icon */}
-        <g transform="translate(60, 70)">
-          {/* Bed frame/headboard left */}
-          <rect x="5" y="0" width="6" height="25" fill={pinkColor} rx="2" />
+        {/* Bed icon. Uses absolute coordinates: html2canvas drops SVG transforms */}
+        {/* Bed frame/headboard left */}
+        <rect x="65" y="70" width="6" height="25" fill={pinkColor} rx="2" />
 
-          {/* Bed frame/headboard right */}
-          <rect x="69" y="0" width="6" height="25" fill={pinkColor} rx="2" />
+        {/* Bed frame/headboard right */}
+        <rect x="129" y="70" width="6" height="25" fill={pinkColor} rx="2" />
 
-          {/* Mattress */}
-          <rect x="10" y="15" width="60" height="15" fill={pinkColor} rx="3" />
+        {/* Mattress */}
+        <rect x="70" y="85" width="60" height="15" fill={pinkColor} rx="3" />
 
-          {/* Pillow */}
-          <ellipse cx="25" cy="20" rx="10" ry="6" fill={pinkColor} opacity="0.7" />
+        {/* Pillow */}
+        <ellipse cx="85" cy="90" rx="10" ry="6" fill={pinkColor} opacity="0.7" />
 
-          {/* Person head */}
-          <circle cx="25" cy="12" r="5" fill={pinkColor} />
-        </g>
+        {/* Person head */}
+        <circle cx="85" cy="82" r="5" fill={pinkColor} />
 
         {/* VMP Text */}
         <text
