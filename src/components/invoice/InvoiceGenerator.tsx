@@ -77,29 +77,48 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({
     gstRate: 5,
   });
 
+  // Number fields keep what is typed as text, so they can be cleared and retyped.
+  // (Turning an empty field straight back into 1 or 0 made them impossible to change on phones.)
+  const [quantityInput, setQuantityInput] = useState('1');
+  const [priceInput, setPriceInput] = useState('');
+  const [amountReceivedInput, setAmountReceivedInput] = useState(() =>
+    invoiceData.amountReceived ? String(invoiceData.amountReceived) : ''
+  );
+
   // Calculate item amount with GST
-  const calculateItemAmount = (item: Partial<InvoiceItem>): number => {
-    if (!item.quantity || !item.pricePerUnit || !item.gstRate) return 0;
-    const baseAmount = item.quantity * item.pricePerUnit;
-    const gstAmount = (baseAmount * item.gstRate) / 100;
+  const calculateItemAmount = (quantity: number, pricePerUnit: number, gstRate: number): number => {
+    const baseAmount = quantity * pricePerUnit;
+    const gstAmount = (baseAmount * gstRate) / 100;
     return baseAmount + gstAmount;
   };
 
   // Add item to invoice
   const addItem = () => {
-    if (!newItem.itemName || !newItem.pricePerUnit) {
-      alert('Please fill in all item details');
+    const quantity = Number(quantityInput);
+    const pricePerUnit = Number(priceInput);
+
+    if (!newItem.itemName?.trim()) {
+      alert('Please enter an item name');
+      return;
+    }
+    if (!quantityInput.trim() || !Number.isInteger(quantity) || quantity < 1) {
+      alert('Please enter a quantity of 1 or more (whole number)');
+      return;
+    }
+    if (!priceInput.trim() || !Number.isFinite(pricePerUnit) || pricePerUnit <= 0) {
+      alert('Please enter a price per unit');
       return;
     }
 
+    const gstRate = newItem.gstRate ?? 0;
     const item: InvoiceItem = {
       id: Date.now().toString(),
-      itemName: newItem.itemName!,
+      itemName: newItem.itemName.trim(),
       hsnCode: newItem.hsnCode!,
-      quantity: newItem.quantity!,
-      pricePerUnit: newItem.pricePerUnit!,
-      gstRate: newItem.gstRate!,
-      amount: calculateItemAmount(newItem),
+      quantity,
+      pricePerUnit,
+      gstRate,
+      amount: calculateItemAmount(quantity, pricePerUnit, gstRate),
     };
 
     const updatedItems = [...invoiceData.items, item];
@@ -113,6 +132,8 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({
       pricePerUnit: 0,
       gstRate: 5,
     });
+    setQuantityInput('1');
+    setPriceInput('');
   };
 
   // Remove item from invoice
@@ -441,11 +462,14 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({
                   </label>
                   <input
                     type="number"
-                    placeholder="Quantity"
-                    value={newItem.quantity}
-                    onChange={(e) => setNewItem(prev => ({ ...prev, quantity: parseInt(e.target.value) || 1 }))}
+                    inputMode="numeric"
+                    placeholder="1"
+                    value={quantityInput}
+                    onChange={(e) => setQuantityInput(e.target.value)}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
                     min="1"
+                    step="1"
                   />
                 </div>
 
@@ -455,9 +479,11 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({
                   </label>
                   <input
                     type="number"
-                    placeholder="Price/Unit"
-                    value={newItem.pricePerUnit}
-                    onChange={(e) => setNewItem(prev => ({ ...prev, pricePerUnit: parseFloat(e.target.value) || 0 }))}
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={priceInput}
+                    onChange={(e) => setPriceInput(e.target.value)}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
                     min="0"
                     step="0.01"
@@ -514,8 +540,14 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({
                 </label>
                 <input
                   type="number"
-                  value={invoiceData.amountReceived}
-                  onChange={(e) => updateAmountReceived(parseFloat(e.target.value) || 0)}
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={amountReceivedInput}
+                  onChange={(e) => {
+                    setAmountReceivedInput(e.target.value);
+                    updateAmountReceived(parseFloat(e.target.value) || 0);
+                  }}
+                  onFocus={(e) => e.target.select()}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
                   min="0"
                   step="0.01"
