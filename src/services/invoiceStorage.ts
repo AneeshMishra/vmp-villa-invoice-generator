@@ -1,3 +1,5 @@
+import type { InvoiceData } from '../types/invoice.types';
+
 export interface StoredInvoice {
   url: string;
   downloadUrl: string;
@@ -15,23 +17,13 @@ export interface UploadResponse {
   error?: string;
 }
 
-export interface ListResponse {
-  success: boolean;
-  invoices?: StoredInvoice[];
-  count?: number;
-  error?: string;
-}
-
 /**
  * Upload a PDF invoice to Vercel Blob Storage
  */
-export async function uploadInvoice(pdfBlob: Blob, filename?: string): Promise<UploadResponse> {
+export async function uploadInvoice(pdfBlob: Blob, invoiceNo?: string): Promise<UploadResponse> {
   try {
-    const formData = new FormData();
-    const finalFilename = filename || `invoice-${Date.now()}.pdf`;
-    formData.append('file', pdfBlob, finalFilename);
-
-    const response = await fetch('/api/upload-invoice', {
+    const query = invoiceNo ? `?invoiceNo=${encodeURIComponent(invoiceNo)}` : '';
+    const response = await fetch(`/api/upload-invoice${query}`, {
       method: 'POST',
       body: pdfBlob,
     });
@@ -52,29 +44,88 @@ export async function uploadInvoice(pdfBlob: Blob, filename?: string): Promise<U
   }
 }
 
-/**
- * Get list of all saved invoices from Vercel Blob Storage
- */
-export async function listInvoices(): Promise<ListResponse> {
+/** Summary of a saved invoice, as shown in the saved invoices list. */
+export interface InvoiceRecordSummary {
+  invoiceNo: string;
+  invoiceDate: string;
+  guestName: string;
+  companyName: string;
+  contactNo: string;
+  total: number;
+  balance: number;
+  updatedAt: string;
+  pdfUrl?: string;
+}
+
+export interface InvoiceListResponse {
+  success: boolean;
+  records?: InvoiceRecordSummary[];
+  legacyPdfs?: StoredInvoice[];
+  error?: string;
+}
+
+async function requestJson<T extends { success: boolean; error?: string }>(
+  url: string,
+  init?: RequestInit
+): Promise<T> {
   try {
-    const response = await fetch('/api/list-invoices', {
-      method: 'GET',
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Failed to list invoices');
+    const response = await fetch(url, init);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+      return { ...data, success: false, error: data.error || `Request failed (${response.status})` };
     }
-
     return data;
   } catch (error) {
-    console.error('List error:', error);
+    console.error('Request error:', url, error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to list invoices',
-    };
+      error: error instanceof Error ? error.message : 'Request failed',
+    } as T;
   }
+}
+
+/** Dates are stored as ISO strings; turn them back into Date objects. */
+export function reviveInvoiceData(raw: Record<string, unknown>): InvoiceData {
+  const data = raw as unknown as InvoiceData;
+  return {
+    ...data,
+    invoiceDate: new Date(data.invoiceDate),
+    checkInTime: new Date(data.checkInTime),
+    checkOutTime: new Date(data.checkOutTime),
+  };
+}
+
+/**
+ * Save the full invoice data. Pass previousInvoiceNo when editing an invoice that was
+ * already saved, so it is updated (or renamed) instead of refused as a duplicate number.
+ */
+export function saveInvoiceData(
+  invoice: InvoiceData,
+  previousInvoiceNo?: string
+): Promise<{ success: boolean; error?: string }> {
+  return requestJson('/api/invoices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invoice, previousInvoiceNo }),
+  });
+}
+
+/** List saved invoices, plus older PDFs that were saved without their data. */
+export function listInvoiceRecords(): Promise<InvoiceListResponse> {
+  return requestJson('/api/invoices', { cache: 'no-store' });
+}
+
+/** Load one saved invoice so it can be edited. */
+export async function loadInvoiceData(
+  invoiceNo: string
+): Promise<{ success: boolean; invoice?: InvoiceData; error?: string }> {
+  const result = await requestJson<{ success: boolean; invoice?: Record<string, unknown>; error?: string }>(
+    `/api/invoices?invoiceNo=${encodeURIComponent(invoiceNo)}`,
+    { cache: 'no-store' }
+  );
+  return result.success && result.invoice
+    ? { success: true, invoice: reviveInvoiceData(result.invoice) }
+    : { success: false, error: result.error || 'Invoice not found' };
 }
 
 /**

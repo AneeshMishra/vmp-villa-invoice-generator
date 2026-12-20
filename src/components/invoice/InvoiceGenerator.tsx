@@ -4,19 +4,37 @@ import { VMPLogo } from '@components/common/VMPLogo';
 import { numberToWords, calculateGST } from '../../utils/numberToWords';
 import { format } from 'date-fns';
 import { InvoicePDFGenerator } from './PDFExport';
-import { uploadInvoice } from '../../services/invoiceStorage';
+import { uploadInvoice, saveInvoiceData } from '../../services/invoiceStorage';
+
+// Generate invoice number based on date
+export function generateInvoiceNumber(): string {
+  const now = new Date();
+  const day = String(now.getDate()).padStart(2, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const year = now.getFullYear();
+  const random = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  return `VMP-${day}${month}${year}-${random}`;
+}
 
 interface InvoiceGeneratorProps {
   initialData?: Partial<InvoiceData>;
+  /** The number this invoice is saved under. Leave out for a new, unsaved invoice. */
+  savedInvoiceNo?: string;
+  /** Called after the invoice and its PDF are saved. */
+  onSaved?: (invoiceNo: string) => void;
 }
 
-export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData }) => {
+export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({
+  initialData,
+  savedInvoiceNo,
+  onSaved,
+}) => {
   const invoiceRef = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadSuccess, setUploadSuccess] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState<string>('');
-
-  const [invoiceData, setInvoiceData] = useState<InvoiceData>({
+  // The number the invoice is saved under, so later saves update it instead of making a copy
+  const [savedAs, setSavedAs] = useState<string | undefined>(savedInvoiceNo);
+  const [invoiceData, setInvoiceData] = useState<InvoiceData>(() => ({
     invoiceNo: initialData?.invoiceNo || generateInvoiceNumber(),
     invoiceDate: initialData?.invoiceDate || new Date(),
     checkInTime: initialData?.checkInTime || new Date(),
@@ -41,7 +59,15 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
     balance: 0,
     paymentType: initialData?.paymentType || 'Cash',
     termsAndConditions: '',
-  });
+    // A reopened invoice keeps its saved totals and payment
+    ...initialData,
+  }));
+
+  // What was last saved, to tell whether there are unsaved changes
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
+    savedInvoiceNo ? JSON.stringify(invoiceData) : ''
+  );
+  const uploadSuccess = savedSnapshot !== '' && savedSnapshot === JSON.stringify(invoiceData);
 
   const [newItem, setNewItem] = useState<Partial<InvoiceItem>>({
     itemName: '',
@@ -50,16 +76,6 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
     pricePerUnit: 0,
     gstRate: 5,
   });
-
-  // Generate invoice number based on date
-  function generateInvoiceNumber(): string {
-    const now = new Date();
-    const day = String(now.getDate()).padStart(2, '0');
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const year = now.getFullYear();
-    const random = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-    return `VMP-${day}${month}${year}-${random}`;
-  }
 
   // Calculate item amount with GST
   const calculateItemAmount = (item: Partial<InvoiceItem>): number => {
@@ -206,8 +222,12 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
   };
 
   const handleSaveToCloud = async () => {
+    if (!invoiceData.invoiceNo.trim()) {
+      alert('Please enter an invoice number before saving.');
+      return;
+    }
+
     setUploading(true);
-    setUploadSuccess(false);
     setUploadedUrl('');
 
     try {
@@ -215,24 +235,35 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
         throw new Error('Invoice preview is not available');
       }
 
+      const snapshot = JSON.stringify(invoiceData);
+
+      // Save the invoice data first: the server refuses a number another invoice already uses
+      const saved = await saveInvoiceData(invoiceData, savedAs);
+      if (!saved.success) {
+        throw new Error(saved.error || 'Saving the invoice failed');
+      }
+      setSavedAs(invoiceData.invoiceNo);
+
       // Same rendering as the download, so the saved copy matches it
       const pdf = await InvoicePDFGenerator.generateFromHTML(invoiceRef.current, {
         download: false,
       });
 
-      // Upload to Vercel Blob Storage
-      const result = await uploadInvoice(pdf.output('blob'), `Invoice-${invoiceData.invoiceNo}.pdf`);
+      // Upload to Vercel Blob Storage, next to the invoice data
+      const result = await uploadInvoice(pdf.output('blob'), invoiceData.invoiceNo);
 
       if (result.success && result.url) {
-        setUploadSuccess(true);
+        setSavedSnapshot(snapshot);
         setUploadedUrl(result.url);
-        alert('Invoice saved to cloud successfully!');
+        onSaved?.(invoiceData.invoiceNo);
       } else {
         throw new Error(result.error || 'Upload failed');
       }
     } catch (error) {
       console.error('Error saving to cloud:', error);
-      alert('Failed to save invoice to cloud. Please try again.');
+      alert(
+        `Failed to save the invoice. ${error instanceof Error ? error.message : 'Please try again.'}`
+      );
     } finally {
       setUploading(false);
     }
@@ -591,14 +622,14 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
                       <svg className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
-                      <span className="truncate">Saved to Cloud!</span>
+                      <span className="truncate">Saved</span>
                     </>
                   ) : (
                     <>
                       <svg className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                       </svg>
-                      <span className="truncate">Save to Cloud</span>
+                      <span className="truncate">{savedAs ? 'Save Changes' : 'Save Invoice'}</span>
                     </>
                   )}
                 </button>
@@ -607,7 +638,7 @@ export const InvoiceGenerator: React.FC<InvoiceGeneratorProps> = ({ initialData 
               {uploadSuccess && uploadedUrl && (
                 <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg">
                   <p className="text-sm text-green-800 break-words">
-                    <span className="font-semibold">Invoice saved!</span> Your invoice is now stored in the cloud.
+                    <span className="font-semibold">Invoice saved!</span> You can reopen and edit it from Saved Invoices below.
                   </p>
                   <a
                     href={uploadedUrl}
