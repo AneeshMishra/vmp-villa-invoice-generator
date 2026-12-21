@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
-import { InvoiceGenerator, generateInvoiceNumber } from '../components/invoice/InvoiceGenerator';
+import { InvoiceGenerator } from '../components/invoice/InvoiceGenerator';
 import { SavedInvoices } from '../components/invoice/SavedInvoices';
 import { loadInvoiceData } from '../services/invoiceStorage';
 import type { InvoiceData } from '../types/invoice.types';
@@ -13,12 +13,16 @@ interface EditorState {
   savedInvoiceNo?: string;
 }
 
-/** A copy of a saved invoice for a new bill: new number, today's dates, nothing paid yet. */
+/**
+ * A copy of a saved invoice for a new bill: today's dates, nothing paid yet.
+ * The bill number is kept as it was, so it can simply be bumped to the next one;
+ * saving refuses a number that another invoice already uses.
+ */
 function duplicateInvoice(source: InvoiceData): InvoiceData {
   const now = new Date();
   return {
     ...source,
-    invoiceNo: generateInvoiceNumber(),
+    invoiceNo: source.invoiceNo,
     invoiceDate: now,
     checkInTime: now,
     checkOutTime: now,
@@ -63,7 +67,7 @@ export const InvoicePage: React.FC = () => {
     if (!invoice) return;
     const copy = duplicateInvoice(invoice);
     setEditor((prev) => ({ key: prev.key + 1, initialData: copy }));
-    toast.success(`New invoice ${copy.invoiceNo} copied from ${invoiceNo}`);
+    toast.success(`Copied from invoice ${invoiceNo}. Change the invoice number before saving.`);
     scrollToForm();
   };
 
